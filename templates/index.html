@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Connect 4 Project</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,400..800&display=swap" rel="stylesheet"/>
+
+  <style>
+    :root {
+      --almond-cream: #ede0d4ff;
+      --pale-oak:     #e6ccb2ff;
+      --tan:          #ddb892ff;
+      --faded-copper: #b08968ff;
+      --coffee-bean:  #7f5539ff;
+      --toffee-brown: #9c6644ff;
+
+      /* derived shade of coffee-bean for deep contrast (holes, text) */
+      --ink:    #3a2417;
+      --hole:   #34200f;
+
+      --bg:      var(--almond-cream);
+      --text:    var(--ink);
+      --muted:   var(--coffee-bean);
+      --line:    rgba(127, 85, 57, 0.28);
+
+      --cell: clamp(40px, 9.4vw, 66px);
+      --gap:  clamp(6px, 1.2vw, 10px);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { color-scheme: light; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Bricolage Grotesque', system-ui, sans-serif;
+      font-optical-sizing: auto;
+      -webkit-font-smoothing: antialiased;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: clamp(20px, 4vw, 56px) clamp(16px, 4vw, 48px);
+    }
+
+    .shell {
+      width: 100%;
+      max-width: 1040px;
+      display: grid;
+      grid-template-columns: minmax(260px, 1fr) auto;
+      gap: clamp(32px, 6vw, 88px);
+      align-items: center;
+    }
+
+    /* ── Left: info column ── */
+    .panel { display: flex; flex-direction: column; gap: 32px; }
+
+    h1 {
+      font-size: clamp(3rem, 7vw, 5rem);
+      font-weight: 800;
+      font-stretch: 78%;
+      line-height: 0.92;
+      letter-spacing: -0.035em;
+      color: var(--coffee-bean);
+    }
+    h1 b { font-weight: inherit; white-space: nowrap; }
+    h1 span { display: block; color: var(--ink); }
+
+    /* status */
+    #status-bar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 1.25rem;
+      font-weight: 500;
+      line-height: 1.3;
+      min-height: 2.6em;
+      color: var(--ink);
+    }
+    #status-bar::before {
+      content: "";
+      flex: 0 0 auto;
+      width: 14px; height: 14px;
+      border-radius: 50%;
+      background: var(--almond-cream);
+      border: 2px solid var(--coffee-bean);
+      transition: background .25s, border-color .25s;
+    }
+    body.ai-thinking #status-bar::before {
+      background: var(--faded-copper);
+      animation: breathe 1s ease-in-out infinite;
+    }
+    #status-bar.win  { color: var(--coffee-bean); font-weight: 700; }
+    #status-bar.win::before  { background: var(--coffee-bean); }
+    #status-bar.lose { font-weight: 700; }
+    #status-bar.lose::before { background: var(--faded-copper); border-color: var(--ink); }
+    #status-bar.draw::before { background: var(--tan); }
+    @keyframes breathe { 50% { transform: scale(1.5); opacity: .5; } }
+
+    /* scores */
+    .score-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      border-top: 2px solid var(--coffee-bean);
+    }
+    .score-box { padding: 14px 0 0; }
+    .score-box + .score-box { padding-left: 18px; border-left: 1px solid var(--line); }
+    .score-box .label {
+      font-size: 0.9rem;
+      color: var(--muted);
+      font-weight: 500;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .score-box .val {
+      font-size: clamp(2.4rem, 5vw, 3.4rem);
+      font-weight: 700;
+      font-stretch: 80%;
+      line-height: 1.05;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.02em;
+    }
+
+    .dot {
+      width: 12px; height: 12px; border-radius: 50%; display: inline-block;
+    }
+    .dot.human { background: var(--almond-cream); border: 1.5px solid var(--coffee-bean); }
+    .dot.ai    { background: var(--faded-copper); border: 1.5px solid var(--coffee-bean); }
+    .dot.draw  { background: var(--tan); border: 1.5px solid var(--coffee-bean); }
+
+    /* button */
+    .btn-reset {
+      align-self: flex-start;
+      font: inherit;
+      font-weight: 600;
+      font-size: 1rem;
+      background: var(--coffee-bean);
+      color: var(--almond-cream);
+      border: 2px solid var(--coffee-bean);
+      border-radius: 10px;
+      padding: 13px 26px;
+      cursor: pointer;
+      transition: background .15s, color .15s, transform .1s;
+    }
+    .btn-reset:hover  { background: transparent; color: var(--coffee-bean); }
+    .btn-reset:active { transform: translateY(1px); }
+    .btn-reset:focus-visible,
+    .arrow-btn:focus-visible { outline: 3px solid var(--toffee-brown); outline-offset: 3px; }
+
+    /* ── Right: board ── */
+    .board-wrapper {
+      position: relative;
+      background: var(--coffee-bean);
+      border-radius: 18px;
+      padding: calc(var(--gap) + 4px);
+      box-shadow:
+        0 2px 0 var(--toffee-brown) inset,
+        0 14px 0 -4px #5e3d27,
+        0 28px 40px -16px rgba(58, 36, 23, .45);
+      margin-bottom: 14px;
+    }
+
+    .arrow-row {
+      display: grid;
+      grid-template-columns: repeat(7, var(--cell));
+      gap: var(--gap);
+      margin-bottom: var(--gap);
+    }
+    .arrow-btn {
+      height: calc(var(--cell) * 0.5);
+      background: none; border: none; cursor: pointer;
+      display: grid; place-items: center;
+      border-radius: 8px;
+    }
+    .arrow-btn::after {
+      content: "";
+      width: 11px; height: 11px;
+      border-right: 2.5px solid var(--tan);
+      border-bottom: 2.5px solid var(--tan);
+      transform: rotate(45deg) translateY(-2px);
+      opacity: .45;
+      transition: opacity .15s, transform .15s;
+    }
+    .arrow-btn:hover::after,
+    .arrow-btn.on::after,
+    .arrow-btn:focus-visible::after { opacity: 1; transform: rotate(45deg) translateY(1px); }
+    body.ai-thinking .arrow-btn, body.game-over .arrow-btn { pointer-events: none; opacity: .3; }
+
+    #board {
+      display: grid;
+      grid-template-columns: repeat(7, var(--cell));
+      gap: var(--gap);
+    }
+
+    .cell {
+      width: var(--cell); height: var(--cell);
+      border-radius: 50%;
+      background: var(--hole);
+      box-shadow: inset 0 5px 9px rgba(0,0,0,.55), 0 1px 0 rgba(237,224,212,.18);
+      cursor: pointer;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      transition: box-shadow .15s;
+    }
+    body.ai-thinking .cell, body.game-over .cell { cursor: default; }
+
+    .cell.col-hover:not(.human):not(.ai) {
+      box-shadow: inset 0 5px 9px rgba(0,0,0,.55), 0 0 0 2px var(--tan);
+    }
+
+    @keyframes dropIn {
+      from { transform: translateY(-340%); }
+      to   { transform: translateY(0); }
+    }
+    .cell.just-dropped { animation: dropIn .3s cubic-bezier(.5,0,.75,.5) forwards; }
+
+    /* turned-wood style discs, each with a rim and a dished centre */
+    .cell.human {
+      background: radial-gradient(circle at 50% 50%, #d9c6b4 0 34%, var(--almond-cream) 36% 100%);
+      box-shadow: inset 0 0 0 3px var(--pale-oak), inset 0 -3px 5px rgba(127,85,57,.35), 0 2px 3px rgba(0,0,0,.35);
+    }
+    .cell.ai {
+      background: radial-gradient(circle at 50% 50%, #9a7556 0 34%, var(--faded-copper) 36% 100%);
+      box-shadow: inset 0 0 0 3px var(--tan), inset 0 -3px 5px rgba(58,36,23,.4), 0 2px 3px rgba(0,0,0,.35);
+    }
+
+    @keyframes glow {
+      50% { transform: scale(1.07); }
+    }
+    .cell.winner {
+      animation: glow .8s ease-in-out infinite;
+      z-index: 1;
+      outline: 3px solid var(--tan);
+      outline-offset: 2px;
+    }
+
+    #thinking-spinner { display: none; }
+
+    /* ── Responsive ── */
+    @media (max-width: 860px) {
+      .shell { grid-template-columns: 1fr; justify-items: center; gap: 28px; }
+      .panel { width: 100%; max-width: 520px; gap: 22px; }
+      h1 { font-size: clamp(2.6rem, 13vw, 4rem); }
+      h1 span { display: inline; }
+      #status-bar { min-height: 0; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      * { animation: none !important; transition: none !important; }
+    }
+  </style>
+</head>
+<body>
+
+  <main class="shell">
+    <section class="panel">
+      <h1><b>Connect 4</b> <span>Project</span></h1>
+
+      <div id="status-bar" role="status" aria-live="polite">Your turn</div>
+
+      <div class="score-row">
+        <div class="score-box human">
+          <div class="label"><span class="dot human"></span>You</div>
+          <div class="val" id="score-human">0</div>
+        </div>
+        <div class="score-box draws">
+          <div class="label"><span class="dot draw"></span>Draws</div>
+          <div class="val" id="score-draws">0</div>
+        </div>
+        <div class="score-box ai">
+          <div class="label"><span class="dot ai"></span>Computer</div>
+          <div class="val" id="score-ai">0</div>
+        </div>
+      </div>
+
+      <button class="btn-reset" onclick="resetGame()">New game</button>
+    </section>
+
+    <section class="board-wrapper" aria-label="Game board">
+      <div class="arrow-row" id="arrow-row"></div>
+      <div id="board"></div>
+      <div id="thinking-spinner"></div>
+    </section>
+  </main>
+
+<script>
+  // ── State ──────────────────────────────────────────────
+  let grid = [];
+  let gameOver = false;
+
+  const scores = { human: 0, ai: 0, draws: 0 };
+
+  // Frontend wording for each backend status
+  const MESSAGES = {
+    playing:   "Your turn",
+    human_win: "You win",
+    ai_win:    "Computer wins",
+    draw:      "It's a draw"
+  };
+
+  // ── DOM refs ───────────────────────────────────────────
+  const boardEl   = document.getElementById("board");
+  const arrowRow  = document.getElementById("arrow-row");
+  const statusBar = document.getElementById("status-bar");
+
+  // ── Init ───────────────────────────────────────────────
+  window.onload = () => resetGame();
+
+  // ── Reset / new game ───────────────────────────────────
+  async function resetGame() {
+    const res  = await fetch("/reset", { method: "POST" });
+    const data = await res.json();
+    grid     = data.grid;
+    gameOver = false;
+    document.body.classList.remove("game-over", "ai-thinking");
+    setStatus(MESSAGES.playing, "");
+    renderBoard();
+    renderArrows();
+  }
+
+  // ── Human picks a column ───────────────────────────────
+  async function dropHuman(col) {
+    if (gameOver || document.body.classList.contains("ai-thinking")) return;
+
+    document.body.classList.add("ai-thinking");
+    setStatus("Computer is thinking…", "");
+
+    let res, data;
+    try {
+      res  = await fetch("/move", {
+        method:  "POST",
+        headers: { "Content-Type": "application/json" },
+        body:    JSON.stringify({ grid, col })
+      });
+      data = await res.json();
+    } catch (e) {
+      setStatus("Can't reach the server. Check that it's running.", "lose");
+      document.body.classList.remove("ai-thinking");
+      return;
+    }
+
+    document.body.classList.remove("ai-thinking");
+
+    if (data.error) { setStatus("That column is full. Pick another.", ""); return; }
+
+    const before = grid;
+    grid = data.grid;
+    renderBoard(data.ai_col, col, before);
+    handleStatus(data);
+  }
+
+  // ── Handle game status from server ─────────────────────
+  function handleStatus(data) {
+    const msg = MESSAGES[data.status] || MESSAGES.playing;
+    if (data.status === "human_win") {
+      scores.human++; updateScores(); setStatus(msg, "win");  endGame();
+    } else if (data.status === "ai_win") {
+      scores.ai++;    updateScores(); setStatus(msg, "lose"); endGame();
+    } else if (data.status === "draw") {
+      scores.draws++; updateScores(); setStatus(msg, "draw"); endGame();
+    } else {
+      setStatus(msg, "");
+    }
+  }
+
+  function endGame() {
+    gameOver = true;
+    document.body.classList.add("game-over");
+  }
+
+  // ── Render the board ───────────────────────────────────
+  function renderBoard(aiCol = null, humanCol = null, before = null) {
+    boardEl.innerHTML = "";
+
+    for (let r = 0; r < 6; r++) {
+      for (let c = 0; c < 7; c++) {
+        const cell = document.createElement("div");
+        cell.classList.add("cell");
+        cell.dataset.row = r;
+        cell.dataset.col = c;
+
+        const val = grid[r][c];
+        if (val === 1) cell.classList.add("human");
+        if (val === 2) cell.classList.add("ai");
+
+        // animate any piece that wasn't on the previous board
+        if (before && val !== 0 && before[r][c] === 0) cell.classList.add("just-dropped");
+
+        cell.addEventListener("click", () => dropHuman(c));
+        cell.addEventListener("mouseenter", () => highlightCol(c, true));
+        cell.addEventListener("mouseleave", () => highlightCol(c, false));
+
+        boardEl.appendChild(cell);
+      }
+    }
+    // keep arrows consistent after re-render
+    document.querySelectorAll(".arrow-btn").forEach(b => b.classList.remove("on"));
+  }
+
+  function highlightCol(col, on) {
+    document.querySelectorAll(`.cell[data-col="${col}"]`).forEach(c => {
+      c.classList.toggle("col-hover", on);
+    });
+    const arrows = document.querySelectorAll(".arrow-btn");
+    if (arrows[col]) arrows[col].classList.toggle("on", on);
+  }
+
+  // ── Column buttons ─────────────────────────────────────
+  function renderArrows() {
+    arrowRow.innerHTML = "";
+    for (let c = 0; c < 7; c++) {
+      const btn = document.createElement("button");
+      btn.classList.add("arrow-btn");
+      btn.setAttribute("aria-label", `Drop in column ${c + 1}`);
+      btn.title = `Drop in column ${c + 1}`;
+      btn.onclick = () => dropHuman(c);
+      arrowRow.appendChild(btn);
+    }
+  }
+
+  // ── Status bar ─────────────────────────────────────────
+  function setStatus(msg, cls) {
+    statusBar.textContent = msg;
+    statusBar.className   = "";
+    if (cls) statusBar.classList.add(cls);
+  }
+
+  // ── Score display ──────────────────────────────────────
+  function updateScores() {
+    document.getElementById("score-human").textContent = scores.human;
+    document.getElementById("score-ai").textContent    = scores.ai;
+    document.getElementById("score-draws").textContent = scores.draws;
+  }
+</script>
+</body>
+</html>
